@@ -21,6 +21,18 @@ jobs:
         shell: powershell
         run: syft scan dir:. -o cyclonedx-json > sbom.json
 
+      - name: Test key from runner
+        shell: powershell
+        run: |
+          $key = "${{ secrets.DT_API_KEY }}"
+          Write-Host "Key length: $($key.Length)"
+          try {
+            $t = Invoke-RestMethod -Uri "http://localhost:8081/api/v1/team/self" -Headers @{ "X-Api-Key" = $key }
+            Write-Host "Key OK, team: $($t.name)"
+          } catch {
+            Write-Host "Key check failed: $($_.Exception.Message)"
+          }
+
       - name: Upload SBOM to Dependency-Track
         shell: powershell
         run: |
