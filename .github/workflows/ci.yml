@@ -33,13 +33,30 @@ jobs:
             Write-Host "Key check failed: $($_.Exception.Message)"
           }
 
+      - name: Ensure project exists
+        shell: powershell
+        run: |
+          $headers = @{ "X-Api-Key" = "${{ secrets.DT_API_KEY }}" }
+          $name = "diplom-project"
+          $version = "${{ github.sha }}"
+          $found = Invoke-RestMethod -Uri "http://localhost:8081/api/v1/project?name=$name" -Headers $headers
+          if (@($found).Count -gt 0) {
+            $proj = @($found)[0]
+            Write-Host "Project exists: $($proj.uuid)"
+          } else {
+            $body = @{ name = $name; version = $version } | ConvertTo-Json -Compress
+            $proj = Invoke-RestMethod -Uri "http://localhost:8081/api/v1/project" `
+              -Method Post -Headers $headers -ContentType "application/json" -Body $body
+            Write-Host "Project created: $($proj.uuid)"
+          }
+          "PROJECT_UUID=$($proj.uuid)" | Out-File -FilePath $env:GITHUB_ENV -Append
+
       - name: Upload SBOM to Dependency-Track
         shell: powershell
         run: |
           $bom = [Convert]::ToBase64String([IO.File]::ReadAllBytes("sbom.json"))
           $body = @{
-            projectName = "diplom-project"
-            projectVersion = "${{ github.sha }}"
+            projectUuid = $env:PROJECT_UUID
             bom = $bom
           } | ConvertTo-Json -Compress
           Invoke-RestMethod -Uri "http://localhost:8081/api/v1/bom" `
