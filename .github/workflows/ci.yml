@@ -19,7 +19,7 @@ jobs:
 
       - name: Generate SBOM
         shell: powershell
-        run: syft scan dir:. -o cyclonedx-json > sbom.json
+        run: syft scan dir:. -o cyclonedx-json=sbom.json
 
       - name: Upload SBOM to Dependency-Track
         shell: powershell
