@@ -1,10 +1,6 @@
-curl -fsSL https://mirrors.tuna.tsinghua.edu.cn/gitlab-ce/gpg | sudo gpg --dearmor -o /usr/share/keyrings/gitlab-ce.gpg
+sudo rm -f /usr/share/keyrings/gitlab-ce.gpg
 
-echo "deb [signed-by=/usr/share/keyrings/gitlab-ce.gpg] https://mirrors.tuna.tsinghua.edu.cn/gitlab-ce/ubuntu noble main" | sudo tee /etc/apt/sources.list.d/gitlab-ce.list
+echo "deb [trusted=yes] https://mirrors.tuna.tsinghua.edu.cn/gitlab-ce/ubuntu noble main" | sudo tee /etc/apt/sources.list.d/gitlab-ce.list
 
 sudo apt update
 apt policy gitlab-ce | head -5
-
-sudo EXTERNAL_URL="http://81.200.242.28" apt install gitlab-ce
-
-sudo cat /etc/gitlab/initial_root_password
