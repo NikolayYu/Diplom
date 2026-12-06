@@ -10,23 +10,19 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Setup Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-
       - name: Install dependencies
-        shell: pwsh
+        shell: powershell
         run: |
+          python --version
           python -m pip install --upgrade pip
           pip install -r requirements.txt
 
       - name: Generate SBOM
-        shell: pwsh
+        shell: powershell
         run: syft scan dir:. -o cyclonedx-json > sbom.json
 
       - name: Upload SBOM to Dependency-Track
-        shell: pwsh
+        shell: powershell
         run: |
           $bom = [Convert]::ToBase64String([IO.File]::ReadAllBytes("sbom.json"))
           $body = @{
