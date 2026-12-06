@@ -1,9 +1,0 @@
-stages:
-  - test
-
-hello-job:
-  stage: test
-  image: alpine:latest
-  script:
-    - echo "Пайплайн работает!"
-    - echo "Docker внутри gitlab-ci-local запущен."
