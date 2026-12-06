@@ -1,6 +1,5 @@
-sudo rm -f /usr/share/keyrings/gitlab-ce.gpg
+echo "deb [signed-by=/etc/apt/keyrings/gitflic.asc] https://registry.gitflic.ru/company/gitflic/package/-/deb main stable" | sudo tee /etc/apt/sources.list.d/gitflic.list
 
-echo "deb [trusted=yes] https://mirrors.tuna.tsinghua.edu.cn/gitlab-ce/ubuntu noble main" | sudo tee /etc/apt/sources.list.d/gitlab-ce.list
+sudo curl https://registry.gitflic.ru/company/gitflic/package/-/deb/dists/main/public-key.asc -o /etc/apt/keyrings/gitflic.asc
 
-sudo apt update
-apt policy gitlab-ce | head -5
+sudo apt update && sudo apt install gitflic-runner -yq
