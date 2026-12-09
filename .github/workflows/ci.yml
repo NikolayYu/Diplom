@@ -3,9 +3,11 @@ name: CI
 on:
   push:
     branches: [main]
+  pull_request:
+    branches: [main]
 
 jobs:
-  build:
+  pipeline:
     runs-on: self-hosted
     steps:
       - uses: actions/checkout@v4
@@ -18,18 +20,25 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt
 
-      - name: Run build circuit (orchestrator)
+      - name: Build circuit (orchestrator)
         shell: powershell
         env:
           DT_API_KEY: ${{ secrets.DT_API_KEY }}
           PYTHONIOENCODING: utf-8
         run: python orchestrator.py build -v "1.1.${{ github.run_number }}"
 
+      - name: Release circuit (orchestrator)
+        shell: powershell
+        env:
+          DT_API_KEY: ${{ secrets.DT_API_KEY }}
+          PYTHONIOENCODING: utf-8
+        run: python orchestrator.py release -v "1.1.${{ github.run_number }}"
 
       - name: Upload artifacts
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: build-outputs-${{ github.run_number }}
           path: |
             artifacts/*.json
-            logs/orchestrator.log
+            logs/*.log
