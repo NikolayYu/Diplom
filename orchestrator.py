@@ -22,14 +22,15 @@ import yaml
 
 
 class Orchestrator:
-    def __init__(self, config_path: str):
+    def __init__(self, config_path: str, version: str):
         cfg_path = Path(config_path)
         if not cfg_path.exists():
             raise SystemExit(f"Файл конфигурации не найден: {cfg_path}")
         self.cfg = yaml.safe_load(cfg_path.read_text(encoding="utf-8"))
         self.artifacts = Path(self.cfg.get("artifacts_dir", "artifacts"))
         self.artifacts.mkdir(parents=True, exist_ok=True)
-        self.log_file = Path(self.cfg.get("log_file", "logs/orchestrator.log"))
+        log_template = self.cfg.get("log_file", "logs/orchestrator-{version}.log")
+        self.log_file = Path(log_template.replace("{version}", version))
         self.log_file.parent.mkdir(parents=True, exist_ok=True)
         self.variables = dict(self.cfg.get("variables", {}))
         self.export_dir = self.cfg.get("export_dir")
@@ -216,7 +217,8 @@ def main():
     args = parser.parse_args()
 
     version = args.version or datetime.now().strftime("%Y.%m.%d.%H%M")
-    orchestrator = Orchestrator(args.config)
+    orchestrator = Orchestrator(args.config, version)
+
 
     if args.circuit == "build":
         ok = orchestrator.run_circuit("build", version)
