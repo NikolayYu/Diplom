@@ -2,7 +2,7 @@
 
 Использование: python upload_sbom.py <DT_URL> <имя_проекта> <файл_sbom> <версия>
 Ключ API берётся из переменной окружения DT_API_KEY.
-Если проекта с такой версией нет — сначала создаётся (POST /api/v1/project).
+Если проекта с такой версией нет — сначала создаётся (POST, при отказе PUT).
 """
 import base64
 import os
@@ -27,7 +27,6 @@ def find_project(headers, dt_url: str, name: str, version: str):
     return None
 
 
-
 def main() -> int:
     if len(sys.argv) != 5:
         print("Использование: python upload_sbom.py <DT_URL> <проект> <файл_sbom> <версия>")
@@ -47,12 +46,19 @@ def main() -> int:
             timeout=60,
         )
         if resp.ok:
-            uuid = resp.json().get("uuid")
+            uuid = resp.json().get("uuid") or find_project(headers, dt_url, project, version)
             print(f"Проект создан: {project} {version} (uuid {uuid})")
         else:
-            uuid = find_project(headers, dt_url, project, version)
-            if uuid:
-                print(f"Проект уже существует: {project} {version}")
+            # эта версия DT создаёт проекты через PUT
+            resp = requests.put(
+                f"{dt_url}/api/v1/project",
+                headers=headers,
+                json={"name": project, "version": version},
+                timeout=60,
+            )
+            if resp.ok:
+                uuid = find_project(headers, dt_url, project, version)
+                print(f"Проект создан (PUT): {project} {version} (uuid {uuid})")
             else:
                 print(f"Не удалось создать проект: HTTP {resp.status_code}: {resp.text[:300]}")
                 return 1
