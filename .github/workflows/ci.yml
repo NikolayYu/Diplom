@@ -22,7 +22,9 @@ jobs:
         shell: powershell
         env:
           DT_API_KEY: ${{ secrets.DT_API_KEY }}
+          PYTHONIOENCODING: utf-8
         run: python orchestrator.py build -v "1.1.${{ github.run_number }}"
+
 
       - name: Upload artifacts
         uses: actions/upload-artifact@v4

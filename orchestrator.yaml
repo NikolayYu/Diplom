@@ -16,7 +16,7 @@ circuits:
       continue_on_error: true
 
     - name: Генерация SBOM (Syft)
-      cmd: syft scan dir:. --name {PROJECT_NAME} -o cyclonedx-json={artifacts_dir}/sbom-{version}.json
+      cmd: syft scan dir:. -o cyclonedx-json={artifacts_dir}/sbom-{version}.json
 
     - name: Загрузка SBOM в Dependency-Track
       cmd: >-
@@ -43,7 +43,7 @@ circuits:
       cmd: git push origin v{version}
 
     - name: SBOM релизной версии
-      cmd: syft scan dir:. --name {PROJECT_NAME} -o cyclonedx-json={artifacts_dir}/sbom-{version}.json
+      cmd: syft scan dir:. -o cyclonedx-json={artifacts_dir}/sbom-{version}.json
 
     - name: Регистрация релиза в Dependency-Track
       cmd: >-
