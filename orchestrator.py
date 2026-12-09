@@ -2,10 +2,16 @@
 
 Контуры описываются декларативно в orchestrator.yaml.
 Запуск: python orchestrator.py build|release|all -v <версия>
+
+Встроенные подсистемы оркестратора (шаги с ключом action:):
+  inventory     — инвентаризация заимствованных компонентов из SBOM CycloneDX;
+  policy_check  — принятие решения о выпуске по политике допустимости (policy.yaml).
 """
 
 import argparse
+import json
 import os
+import shutil
 import subprocess
 import sys
 import time
@@ -26,6 +32,7 @@ class Orchestrator:
         self.log_file = Path(self.cfg.get("log_file", "logs/orchestrator.log"))
         self.log_file.parent.mkdir(parents=True, exist_ok=True)
         self.variables = dict(self.cfg.get("variables", {}))
+        self.export_dir = self.cfg.get("export_dir")
 
     # ---------- служебные методы ----------
 
@@ -46,10 +53,109 @@ class Orchestrator:
             text = text.replace(old, new)
         return os.path.expandvars(text)  # раскрывает %DT_API_KEY% и т.п.
 
+    def export_outputs(self) -> None:
+        """Выгрузка артефактов и журналов в папку проекта (export_dir из конфига)."""
+        if not self.export_dir:
+            return
+        dst = Path(self.export_dir)
+        try:
+            count = 0
+            for src in (self.artifacts, self.log_file.parent):
+                if not src.exists():
+                    continue
+                for item in src.rglob("*"):
+                    if item.is_file():
+                        target = dst / item
+                        target.parent.mkdir(parents=True, exist_ok=True)
+                        shutil.copy2(item, target)
+                        count += 1
+            self.log(f"Выгрузка результатов в {dst}: скопировано файлов {count}")
+        except OSError as err:
+            self.log(f"Выгрузка результатов не удалась: {err}", level="WARN")
+
+    # ---------- встроенные подсистемы ----------
+
+    def run_builtin(self, step: dict, version: str) -> bool:
+        name = step.get("name", "без имени")
+        self.log(f"[RUN]   {name}")
+        started = time.monotonic()
+        actions = {
+            "inventory": self.builtin_inventory,
+            "policy_check": self.builtin_policy_check,
+        }
+        handler = actions.get(step.get("action"))
+        if handler is None:
+            self.log(f"        неизвестное встроенное действие «{step.get('action')}»",
+                     level="ERROR")
+            return False
+        ok = handler(step, version)
+        if ok:
+            self.log(f"[OK]    {name} ({time.monotonic() - started:.1f} c)")
+        else:
+            self.log(f"[FAIL]  {name}", level="ERROR")
+        return ok
+
+    def builtin_inventory(self, step: dict, version: str) -> bool:
+        """Подсистема инвентаризации: сводка заимствованных компонентов из SBOM."""
+        sbom_path = Path(self.substitute(step["sbom"], version))
+        if not sbom_path.exists():
+            self.log(f"        SBOM не найден: {sbom_path}", level="ERROR")
+            return False
+        sbom = json.loads(sbom_path.read_text(encoding="utf-8"))
+        components = sbom.get("components", [])
+        self.log(f"        Инвентаризация заимствованных компонентов: {len(components)}")
+        for comp in components:
+            self.log(f"          - {comp.get('name')} {comp.get('version')} "
+                     f"({comp.get('type', 'library')})")
+        return True
+
+    def builtin_policy_check(self, step: dict, version: str) -> bool:
+        """Подсистема принятия решений: проверка отчёта анализа по политике допустимости.
+
+        Нарушение политики -> False -> контур прерывается -> код возврата 1,
+        конвейер останавливается, слияние блокируется защитой ветки.
+        """
+        policy_path = Path(self.substitute(step.get("policy", "policy.yaml"), version))
+        report_path = Path(self.substitute(step["report"], version))
+        if not policy_path.exists():
+            self.log(f"        Файл политики не найден: {policy_path}", level="ERROR")
+            return False
+        if not report_path.exists():
+            self.log(f"        Отчёт анализа не найден: {report_path} — "
+                     f"сначала выполните контур build версии {version}", level="ERROR")
+            return False
+        policy = yaml.safe_load(policy_path.read_text(encoding="utf-8")) or {}
+        metrics = json.loads(report_path.read_text(encoding="utf-8"))
+        self.log(f"        Политика допустимости: {policy_path}")
+        checks = [
+            ("критических уязвимостей", "critical", "max_critical"),
+            ("высоких уязвимостей", "high", "max_high"),
+            ("средних уязвимостей", "medium", "max_medium"),
+            ("риск-скор", "riskScore", "max_risk"),
+        ]
+        violations = []
+        for label, mkey, pkey in checks:
+            if pkey not in policy:
+                continue
+            fact = metrics.get(mkey) or 0
+            limit = policy[pkey]
+            ok = fact <= limit
+            self.log(f"        {label}: {fact} (лимит {limit}) — "
+                     f"{'соответствует' if ok else 'НАРУШЕНИЕ'}")
+            if not ok:
+                violations.append(f"{label} {fact} > {limit}")
+        if violations:
+            self.log("РЕШЕНИЕ: выпуск ЗАБЛОКИРОВАН — " + "; ".join(violations), level="ERROR")
+            return False
+        self.log("РЕШЕНИЕ: выпуск РАЗРЕШЁН — политика допустимости соблюдена")
+        return True
+
     # ---------- исполнение ----------
 
     def run_step(self, step: dict, version: str) -> bool:
         name = step.get("name", "без имени")
+        if "action" in step:                      # встроенная подсистема оркестратора
+            return self.run_builtin(step, version)
         cmd = self.substitute(step["cmd"], version)
         cwd = step.get("cwd", ".")
         self.log(f"[RUN]   {name}")
@@ -76,20 +182,23 @@ class Orchestrator:
             raise SystemExit(f"Контур «{circuit_name}» не описан в конфигурации")
         self.log(f"===== КОНТУР {circuit_name.upper()} | версия {version} =====")
         results = {}
-        for step in circuit:
-            ok = self.run_step(step, version)
-            name = step.get("name", "без имени")
-            results[name] = "ok" if ok else "ОШИБКА"
-            if not ok and not step.get("continue_on_error", False):
-                self.print_summary(results)
-                self.log(
-                    f"Контур «{circuit_name}» прерван на шаге «{name}»",
-                    level="ERROR",
-                )
-                return False
-        self.print_summary(results)
-        self.log(f"Контур «{circuit_name}» завершён успешно")
-        return True
+        try:
+            for step in circuit:
+                ok = self.run_step(step, version)
+                name = step.get("name", "без имени")
+                results[name] = "ok" if ok else "ОШИБКА"
+                if not ok and not step.get("continue_on_error", False):
+                    self.print_summary(results)
+                    self.log(
+                        f"Контур «{circuit_name}» прерван на шаге «{name}»",
+                        level="ERROR",
+                    )
+                    return False
+            self.print_summary(results)
+            self.log(f"Контур «{circuit_name}» завершён успешно")
+            return True
+        finally:
+            self.export_outputs()
 
     def print_summary(self, results: dict) -> None:
         self.log("----- Итоги шагов -----")
