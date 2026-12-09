@@ -1,5 +1,0 @@
-echo "deb [signed-by=/etc/apt/keyrings/gitflic.asc] https://registry.gitflic.ru/company/gitflic/package/-/deb main stable" | sudo tee /etc/apt/sources.list.d/gitflic.list
-
-sudo curl https://registry.gitflic.ru/company/gitflic/package/-/deb/dists/main/public-key.asc -o /etc/apt/keyrings/gitflic.asc
-
-sudo apt update && sudo apt install gitflic-runner -yq
