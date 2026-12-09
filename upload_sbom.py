@@ -13,18 +13,19 @@ import requests
 
 
 def find_project(headers, dt_url: str, name: str, version: str):
-    """Возвращает uuid проекта или None, если не найден."""
+    """Возвращает uuid проекта с точным совпадением имени и версии, либо None."""
     resp = requests.get(
         f"{dt_url}/api/v1/project",
         headers=headers,
-        params={"name": name, "version": version},
+        params={"name": name},
         timeout=60,
     )
     if resp.ok:
-        items = resp.json()
-        if items:
-            return items[0]["uuid"]
+        for item in resp.json():
+            if item.get("version") == version:
+                return item["uuid"]
     return None
+
 
 
 def main() -> int:
