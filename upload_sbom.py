@@ -1,4 +1,4 @@
-"""Загрузка SBOM в Dependency-Track: PUT /api/v1/bom, JSON с base64.
+"""Загрузка SBOM в Dependency-Track через UUID проекта.
 
 Использование: python upload_sbom.py <DT_URL> <имя_проекта> <файл_sbom> <версия>
 Ключ API берётся из переменной окружения DT_API_KEY.
@@ -12,6 +12,21 @@ from pathlib import Path
 import requests
 
 
+def find_project(headers, dt_url: str, name: str, version: str):
+    """Возвращает uuid проекта или None, если не найден."""
+    resp = requests.get(
+        f"{dt_url}/api/v1/project",
+        headers=headers,
+        params={"name": name, "version": version},
+        timeout=60,
+    )
+    if resp.ok:
+        items = resp.json()
+        if items:
+            return items[0]["uuid"]
+    return None
+
+
 def main() -> int:
     if len(sys.argv) != 5:
         print("Использование: python upload_sbom.py <DT_URL> <проект> <файл_sbom> <версия>")
@@ -19,25 +34,31 @@ def main() -> int:
     dt_url, project, bom_path, version = sys.argv[1], sys.argv[2], Path(sys.argv[3]), sys.argv[4]
     headers = {"X-Api-Key": os.environ.get("DT_API_KEY", "")}
 
-    # 1. Убедиться, что проект с нужной версией существует
-    resp = requests.post(
-        f"{dt_url}/api/v1/project",
-        headers=headers,
-        json={"name": project, "version": version},
-        timeout=60,
-    )
-    if resp.status_code in (200, 201):
-        print(f"Проект создан: {project} {version}")
-    elif resp.status_code == 409:
-        print(f"Проект уже существует: {project} {version}")
+    # 1. Найти или создать проект
+    uuid = find_project(headers, dt_url, project, version)
+    if uuid:
+        print(f"Проект найден: {project} {version} (uuid {uuid})")
     else:
-        print(f"HTTP {resp.status_code} при создании проекта: {resp.text[:300]}")
-        return 1
+        resp = requests.post(
+            f"{dt_url}/api/v1/project",
+            headers=headers,
+            json={"name": project, "version": version},
+            timeout=60,
+        )
+        if resp.ok:
+            uuid = resp.json().get("uuid")
+            print(f"Проект создан: {project} {version} (uuid {uuid})")
+        else:
+            uuid = find_project(headers, dt_url, project, version)
+            if uuid:
+                print(f"Проект уже существует: {project} {version}")
+            else:
+                print(f"Не удалось создать проект: HTTP {resp.status_code}: {resp.text[:300]}")
+                return 1
 
-    # 2. Загрузить SBOM
+    # 2. Загрузить SBOM по UUID проекта
     payload = {
-        "projectName": project,
-        "projectVersion": version,
+        "project": uuid,
         "isLatest": True,
         "bom": base64.b64encode(bom_path.read_bytes()).decode("ascii"),
     }
