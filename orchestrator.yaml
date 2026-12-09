@@ -1,0 +1,56 @@
+artifacts_dir: artifacts
+log_file: logs/orchestrator.log
+
+variables:
+  DT_URL: http://localhost:8081
+  PROJECT_NAME: diplom-project
+
+circuits:
+  # ---------- КОНТУР 1: СБОРКА ----------
+  build:
+    - name: Установка зависимостей
+      cmd: python -m pip install -r requirements.txt
+
+    - name: Тесты
+      cmd: python -m pytest -q
+      continue_on_error: true
+
+    - name: Генерация SBOM (Syft)
+      cmd: syft scan dir:. --name {PROJECT_NAME} -o cyclonedx-json={artifacts_dir}/sbom-{version}.json
+
+    - name: Загрузка SBOM в Dependency-Track
+      cmd: >-
+        curl -f -sS -X PUT "{DT_URL}/api/v1/bom"
+        -H "X-Api-Key: %DT_API_KEY%"
+        -F "projectName={PROJECT_NAME}"
+        -F "projectVersion={version}"
+        -F "isLatest=true"
+        -F "bom=@{artifacts_dir}/sbom-{version}.json"
+        -o {artifacts_dir}/bom-upload-response.json
+
+  # ---------- КОНТУР 2: ВЫПУСК ----------
+  release:
+    - name: Контроль чистого рабочего дерева
+      cmd: git diff --quiet && git diff --cached --quiet
+
+    - name: Формирование релизного артефакта
+      cmd: git archive --format=zip -o {artifacts_dir}/release-{version}.zip HEAD
+
+    - name: Тегирование версии
+      cmd: git tag -a v{version} -m "Release {version}"
+
+    - name: Публикация тега
+      cmd: git push origin v{version}
+
+    - name: SBOM релизной версии
+      cmd: syft scan dir:. --name {PROJECT_NAME} -o cyclonedx-json={artifacts_dir}/sbom-{version}.json
+
+    - name: Регистрация релиза в Dependency-Track
+      cmd: >-
+        curl -f -sS -X PUT "{DT_URL}/api/v1/bom"
+        -H "X-Api-Key: %DT_API_KEY%"
+        -F "projectName={PROJECT_NAME}"
+        -F "projectVersion={version}"
+        -F "isLatest=true"
+        -F "bom=@{artifacts_dir}/sbom-{version}.json"
+        -o {artifacts_dir}/bom-upload-response.json

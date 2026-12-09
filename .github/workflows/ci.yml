@@ -10,28 +10,24 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Install dependencies
+      - name: Setup Python
         shell: powershell
         run: |
           python --version
+          python -m ensurepip --upgrade
           python -m pip install --upgrade pip
           pip install -r requirements.txt
 
-      - name: Generate SBOM
+      - name: Run build circuit (orchestrator)
         shell: powershell
-        run: syft scan dir:. -o cyclonedx-json=sbom.json
+        env:
+          DT_API_KEY: ${{ secrets.DT_API_KEY }}
+        run: python orchestrator.py build -v "1.1.${{ github.run_number }}"
 
-      - name: Upload SBOM to Dependency-Track
-        shell: powershell
-        run: |
-          $bom = [Convert]::ToBase64String([IO.File]::ReadAllBytes("sbom.json"))
-          $body = @{
-            projectName = "diplom-project"
-            projectVersion = "1.0.0"
-            bom = $bom
-          } | ConvertTo-Json -Compress
-          Invoke-RestMethod -Uri "http://localhost:8081/api/v1/bom" `
-            -Method Put `
-            -Headers @{ "X-Api-Key" = "${{ secrets.DT_API_KEY }}" } `
-            -ContentType "application/json" `
-            -Body $body
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-outputs-${{ github.run_number }}
+          path: |
+            artifacts/*.json
+            logs/orchestrator.log
