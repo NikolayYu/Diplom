@@ -17,30 +17,30 @@ circuits:
       continue_on_error: true
 
     - name: Инвентаризация компонентов (SBOM CycloneDX)
-      cmd: syft scan dir:. -o cyclonedx-json={artifacts_dir}/sbom-{version}.json
+      cmd: "syft scan dir:. -o cyclonedx-json={artifacts_dir}/sbom-{version}.json"
 
     - name: Сводка инвентаризации
       action: inventory
-      sbom: {artifacts_dir}/sbom-{version}.json
+      sbom: "{artifacts_dir}/sbom-{version}.json"
 
     - name: Загрузка SBOM в Dependency-Track
-      cmd: python upload_sbom.py {DT_URL} {PROJECT_NAME} {artifacts_dir}/sbom-{version}.json {version}
+      cmd: "python upload_sbom.py {DT_URL} {PROJECT_NAME} {artifacts_dir}/sbom-{version}.json {version}"
 
     - name: Композиционный анализ (Dependency-Track)
-      cmd: python dt_analysis.py {DT_URL} {PROJECT_NAME} {version} {artifacts_dir}/analysis-{version}.json
+      cmd: "python dt_analysis.py {DT_URL} {PROJECT_NAME} {version} {artifacts_dir}/analysis-{version}.json"
 
   # ---------- КОНТУР 2: ВЫПУСК ----------
   release:
     - name: Контроль чистого рабочего дерева
-      cmd: git diff --quiet && git diff --cached --quiet
+      cmd: "git diff --quiet && git diff --cached --quiet"
 
     - name: Принятие решения о выпуске (политика допустимости)
       action: policy_check
       policy: policy.yaml
-      report: {artifacts_dir}/analysis-{version}.json
+      report: "{artifacts_dir}/analysis-{version}.json"
 
     - name: Формирование релизного артефакта
-      cmd: git archive --format=zip -o {artifacts_dir}/release-{version}.zip HEAD
+      cmd: "git archive --format=zip -o {artifacts_dir}/release-{version}.zip HEAD"
 
     - name: Тегирование версии
       cmd: git tag -a v{version} -m "Release {version}"
@@ -49,4 +49,4 @@ circuits:
       cmd: git push origin v{version}
 
     - name: Регистрация релиза в Dependency-Track
-      cmd: python upload_sbom.py {DT_URL} {PROJECT_NAME} {artifacts_dir}/sbom-{version}.json {version}
+      cmd: "python upload_sbom.py {DT_URL} {PROJECT_NAME} {artifacts_dir}/sbom-{version}.json {version}"
