@@ -22,7 +22,11 @@ def find_project(headers, dt_url: str, name: str, version: str):
         timeout=60,
     )
     if resp.ok:
-        for item in resp.json():
+        try:
+            items = resp.json()
+        except ValueError:
+            items = []
+        for item in items:
             if item.get("version") == version:
                 return item["uuid"]
     return None
@@ -52,7 +56,10 @@ def main() -> int:
             timeout=60,
         )
         if resp.ok:
-            m = resp.json()
+            try:
+                m = resp.json()
+            except ValueError:
+                m = None          # пустое тело (204) или не-JSON — метрик ещё нет
             if isinstance(m, dict) and m:
                 if m == prev:
                     if stable_since and time.time() - stable_since >= 15:
