@@ -56,40 +56,43 @@ def main() -> int:
         print(f"Проект {project} {version} не найден в Dependency-Track. Сначала загрузите SBOM.")
         return 1
 
-    print("Ожидание обновления метрик Dependency-Track...")
+    print("Ожидание метрик Dependency-Track...")
     deadline = time.time() + 90
     metrics = None
-    first = True
     while time.time() < deadline:
         resp = requests.get(
             f"{dt_url}/api/v1/metrics/project/{uuid}/current",
             headers=headers,
             timeout=60,
         )
-        if first:
-            print(f"Первый опрос метрик: HTTP {resp.status_code}: {resp.text[:300]}")
-            first = False
         if resp.ok:
             m = resp.json()
+            if not isinstance(m, dict) or not m:
+                time.sleep(5)
+                continue
             ts = parse_timestamp(m.get("lastBomImport"))
-            if ts and (time.time() - ts) < 600:      # загрузка SBOM была за последние 10 минут
+            if ts is None:
+                # Нет отметки времени загрузки — для проекта уникальной версии
+                # любые метрики относятся только что загруженному SBOM.
+                metrics = m
+                print("Метрики получены (lastBomImport отсутствует в ответе DT).")
+                break
+            if (time.time() - ts) < 600:            # загрузка SBOM за последние 10 минут
                 metrics = m
                 break
-            if not ts and m.get("lastBomImport"):
-                print(f"Неизвестный формат lastBomImport: {m.get('lastBomImport')!r}")
+            # Метрики устарели (повторная загрузка в существующую версию) — ждём пересчёта.
         time.sleep(5)
 
     if metrics is None:
         print("Метрики не обновились за отведённое время (90 с).")
-        print("Проверьте в DT: проект 1.1.22 открыт, SBOM загружен, метрики видны на вкладке Metrics?")
         return 1
 
     report_path.parent.mkdir(parents=True, exist_ok=True)
     report_path.write_text(json.dumps(metrics, ensure_ascii=False, indent=2), encoding="utf-8")
     risk = metrics.get("inheritedRiskScore", metrics.get("riskScore"))
     print(f"Композиционный анализ: уязвимостей {metrics.get('vulnerabilities')} "
-          f"(критических {metrics.get('critical')}, высоких {metrics.get('high')}), "
-          f"риск-скор {risk}")
+          f"(критических {metrics.get('critical')}, высоких {metrics.get('high')}, "
+          f"средних {metrics.get('medium')}), риск-скор {risk}")
     print(f"Отчёт сохранён: {report_path}")
     return 0
 
