@@ -6,6 +6,11 @@
 Встроенные подсистемы оркестратора (шаги с ключом action:):
   inventory     — инвентаризация заимствованных компонентов из SBOM CycloneDX;
   policy_check  — принятие решения о выпуске по политике допустимости (policy.yaml).
+
+Публикация тега управляется флагом publish_tag в конфигурации:
+  true  — шаг «Публикация тега» выполняется (по умолчанию);
+  false — шаги публикации (git push) пропускаются, релиз завершается
+          после локального тегирования.
 """
 
 import argparse
@@ -51,6 +56,7 @@ class Orchestrator:
         self.log_file.parent.mkdir(parents=True, exist_ok=True)
         self.variables = dict(self.cfg.get("variables", {}))
         self.export_dir = self.cfg.get("export_dir")
+        self.publish_tag = bool(self.cfg.get("publish_tag", True))
 
     # ---------- служебные методы ----------
 
@@ -219,8 +225,12 @@ class Orchestrator:
         results = {}
         try:
             for step in circuit:
-                ok = self.run_step(step, version)
                 name = step.get("name", "без имени")
+                # публикация тега управляется флагом publish_tag (по умолчанию включена)
+                if not self.publish_tag and "git push" in step.get("cmd", ""):
+                    self.log(f"[SKIP]  {name}: публикация отключена (publish_tag: false)")
+                    continue
+                ok = self.run_step(step, version)
                 results[name] = "ok" if ok else "ОШИБКА"
                 if not ok and not step.get("continue_on_error", False):
                     self.print_summary(results)
