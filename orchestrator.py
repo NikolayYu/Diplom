@@ -21,6 +21,23 @@ from pathlib import Path
 import yaml
 
 
+def load_env(path: Path) -> int:
+    """Читает файл .env и задаёт переменные окружения (не перезаписывая существующие)."""
+    if not path.exists():
+        return 0
+    loaded = 0
+    for line in path.read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        name, _, value = line.partition("=")
+        name, value = name.strip(), value.strip().strip('"').strip("'")
+        if name and name not in os.environ:
+            os.environ[name] = value
+            loaded += 1
+    return loaded
+
+
 class Orchestrator:
     def __init__(self, config_path: str, version: str):
         cfg_path = Path(config_path)
@@ -54,6 +71,19 @@ class Orchestrator:
             text = text.replace(old, new)
         return os.path.expandvars(text)  # раскрывает %DT_API_KEY% и т.п.
 
+    def copy_with_retry(self, src: Path, dst: Path, attempts: int = 3) -> bool:
+        """Копирование с повторами: файл на Windows может быть занят антивирусом или индексатором."""
+        for attempt in range(1, attempts + 1):
+            try:
+                shutil.copy2(src, dst)
+                return True
+            except PermissionError as err:
+                if attempt == attempts:
+                    self.log(f"        пропущен {src.name}: {err}", level="WARN")
+                    return False
+                time.sleep(1)
+        return False
+
     def export_outputs(self) -> None:
         """Выгрузка артефактов и журналов в папку проекта (export_dir из конфига)."""
         if not self.export_dir:
@@ -68,8 +98,8 @@ class Orchestrator:
                     if item.is_file():
                         target = dst / item
                         target.parent.mkdir(parents=True, exist_ok=True)
-                        shutil.copy2(item, target)
-                        count += 1
+                        if self.copy_with_retry(item, target):
+                            count += 1
             self.log(f"Выгрузка результатов в {dst}: скопировано файлов {count}")
         except OSError as err:
             self.log(f"Выгрузка результатов не удалась: {err}", level="WARN")
@@ -129,16 +159,20 @@ class Orchestrator:
         metrics = json.loads(report_path.read_text(encoding="utf-8"))
         self.log(f"        Политика допустимости: {policy_path}")
         checks = [
-            ("критических уязвимостей", "critical", "max_critical"),
-            ("высоких уязвимостей", "high", "max_high"),
-            ("средних уязвимостей", "medium", "max_medium"),
-            ("риск-скор", "riskScore", "max_risk"),
+            ("критических уязвимостей", ("critical",), "max_critical"),
+            ("высоких уязвимостей", ("high",), "max_high"),
+            ("средних уязвимостей", ("medium",), "max_medium"),
+            ("риск-скор", ("inheritedRiskScore", "riskScore"), "max_risk"),
         ]
         violations = []
-        for label, mkey, pkey in checks:
+        for label, mkeys, pkey in checks:
             if pkey not in policy:
                 continue
-            fact = metrics.get(mkey) or 0
+            fact = 0
+            for mkey in mkeys:
+                if metrics.get(mkey) is not None:
+                    fact = metrics[mkey]
+                    break
             limit = policy[pkey]
             ok = fact <= limit
             self.log(f"        {label}: {fact} (лимит {limit}) — "
@@ -216,9 +250,12 @@ def main():
                         help="версия проекта, например 1.1.0")
     args = parser.parse_args()
 
+    n_env = load_env(Path(__file__).parent / ".env")
+    if n_env:
+        print(f"Загружен файл .env: переменных {n_env}")
+
     version = args.version or datetime.now().strftime("%Y.%m.%d.%H%M")
     orchestrator = Orchestrator(args.config, version)
-
 
     if args.circuit == "build":
         ok = orchestrator.run_circuit("build", version)
