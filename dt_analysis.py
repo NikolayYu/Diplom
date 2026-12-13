@@ -25,7 +25,7 @@ def wait_analysis(url, receipt, headers, timeout=300, interval=3):
         imported, analyzed = project.get('lastBomImport'), project.get('lastVulnerabilityAnalysis')
         # В 4.14 статус токена false возможен и для неизвестного токена. Поэтому
         # дополнительно требуются отметки сервера и сопоставление findings/metrics.
-        if not isinstance(imported, (int,float)) or not isinstance(analyzed, (int,float)) or imported < receipt['upload_started_ms'] - 5000 or analyzed < imported:
+        if not isinstance(imported, (int,float)) or not isinstance(analyzed, (int,float)) or imported < receipt['upload_started_ms'] - 5000 or imported <= receipt.get('previous_import_ms', 0) or analyzed < imported:
             last_reason='нет подтверждения импорта и последующего анализа проекта'; time.sleep(interval); continue
         response = requests.get(f'{url}/api/v1/metrics/project/{uuid}/current', headers=headers, timeout=30)
         if response.status_code == 204 or (response.ok and not response.text.strip()):

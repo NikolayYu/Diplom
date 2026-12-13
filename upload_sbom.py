@@ -67,6 +67,12 @@ def main() -> int:
                 print(f"Не удалось создать проект: HTTP {resp.status_code}: {resp.text[:300]}")
                 return 1
 
+    # Сохраняем предыдущую отметку: повторная загрузка той же версии не должна
+    # принять старый анализ за новый, даже если локальные часы отличаются.
+    project_response = requests.get(f"{dt_url}/api/v1/project/{uuid}", headers=headers, timeout=60)
+    project_response.raise_for_status()
+    previous_import_ms = project_response.json().get("lastBomImport") or 0
+
     # 2. Загрузить SBOM по UUID проекта
     payload = {
         "project": uuid,
@@ -85,7 +91,7 @@ def main() -> int:
         print("Ответ сервера не содержит токен обработки SBOM")
         return 1
     receipt_path.parent.mkdir(parents=True, exist_ok=True)
-    receipt_path.write_text(json.dumps({"token":token,"project_uuid":uuid,"project":project,"version":version,"upload_started_ms":upload_started_ms}), encoding="utf-8")
+    receipt_path.write_text(json.dumps({"token":token,"project_uuid":uuid,"project":project,"version":version,"upload_started_ms":upload_started_ms,"previous_import_ms":previous_import_ms}), encoding="utf-8")
     print(f"SBOM принят сервером; квитанция сохранена: {receipt_path}")
     return 0
 
