@@ -14,6 +14,7 @@
 """
 
 import argparse
+import hashlib
 import json
 import os
 import shutil
@@ -69,6 +70,7 @@ class Orchestrator:
     def substitute(self, text: str, version: str) -> str:
         replacements = {
             "{version}": version,
+            "{python}": sys.executable,
             "{artifacts_dir}": self.artifacts.as_posix(),
         }
         for key, value in self.variables.items():
@@ -163,6 +165,14 @@ class Orchestrator:
             return False
         policy = yaml.safe_load(policy_path.read_text(encoding="utf-8")) or {}
         metrics = json.loads(report_path.read_text(encoding="utf-8"))
+        proof_path = Path(str(report_path) + ".proof.json")
+        try:
+            proof = json.loads(proof_path.read_text(encoding="utf-8"))
+            if proof.get("status") != "COMPLETED" or proof.get("version") != version or proof.get("sha256") != hashlib.sha256(report_path.read_bytes()).hexdigest():
+                raise ValueError("неверное подтверждение анализа")
+        except (OSError, ValueError, TypeError):
+            self.log("Отсутствует достоверное подтверждение завершения анализа; выпуск запрещён", level="ERROR")
+            return False
         self.log(f"        Политика допустимости: {policy_path}")
         checks = [
             ("критических уязвимостей", ("critical",), "max_critical"),
@@ -172,14 +182,18 @@ class Orchestrator:
         ]
         violations = []
         for label, mkeys, pkey in checks:
-            if pkey not in policy:
-                continue
-            fact = 0
+            if pkey not in policy or not isinstance(policy[pkey], (int, float)) or isinstance(policy[pkey], bool):
+                self.log(f"Отсутствует или некорректен порог {pkey}", level="ERROR")
+                return False
+            fact = None
             for mkey in mkeys:
                 if metrics.get(mkey) is not None:
                     fact = metrics[mkey]
                     break
             limit = policy[pkey]
+            if not isinstance(fact, (int, float)) or isinstance(fact, bool) or fact < 0 or fact != fact or limit < 0 or limit != limit:
+                self.log(f"Отсутствует или некорректна метрика {label}", level="ERROR")
+                return False
             ok = fact <= limit
             self.log(f"        {label}: {fact} (лимит {limit}) — "
                      f"{'соответствует' if ok else 'НАРУШЕНИЕ'}")

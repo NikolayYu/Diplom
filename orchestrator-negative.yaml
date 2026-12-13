@@ -1,0 +1,9 @@
+artifacts_dir: artifacts
+log_file: logs/negative-{version}.log
+publish_tag: false
+circuits:
+  release:
+    - name: Негативная проверка политики допустимости
+      action: policy_check
+      policy: policy-negative.yaml
+      report: "{artifacts_dir}/analysis-{version}.json"
