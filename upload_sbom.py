@@ -5,6 +5,8 @@
 Если проекта с такой версией нет — сначала создаётся (POST, при отказе PUT).
 """
 import base64
+import json
+import time
 import os
 import sys
 from pathlib import Path
@@ -22,16 +24,18 @@ def find_project(headers, dt_url: str, name: str, version: str):
     )
     if resp.ok:
         for item in resp.json():
-            if item.get("version") == version:
+            if item.get("name") == name and item.get("version") == version:
                 return item["uuid"]
     return None
 
 
 def main() -> int:
-    if len(sys.argv) != 5:
+    if len(sys.argv) not in (5, 6):
         print("Использование: python upload_sbom.py <DT_URL> <проект> <файл_sbom> <версия>")
         return 2
     dt_url, project, bom_path, version = sys.argv[1], sys.argv[2], Path(sys.argv[3]), sys.argv[4]
+    receipt_path = Path(sys.argv[5]) if len(sys.argv) == 6 else Path("artifacts") / f"upload-{version}.json"
+    receipt_path.unlink(missing_ok=True)
     headers = {"X-Api-Key": os.environ.get("DT_API_KEY", "")}
 
     # 1. Найти или создать проект
@@ -69,9 +73,21 @@ def main() -> int:
         "isLatest": True,
         "bom": base64.b64encode(bom_path.read_bytes()).decode("ascii"),
     }
+    upload_started_ms = int(time.time() * 1000)
     resp = requests.put(f"{dt_url}/api/v1/bom", headers=headers, json=payload, timeout=60)
-    print(f"HTTP {resp.status_code}: {resp.text[:300]}")
-    return 0 if resp.ok else 1
+    if not resp.ok:
+        print(f"Ошибка загрузки SBOM: HTTP {resp.status_code}")
+        return 1
+    try:
+        token = resp.json()["token"]
+        if not isinstance(token, str) or not token: raise ValueError("empty token")
+    except (ValueError, KeyError, TypeError):
+        print("Ответ сервера не содержит токен обработки SBOM")
+        return 1
+    receipt_path.parent.mkdir(parents=True, exist_ok=True)
+    receipt_path.write_text(json.dumps({"token":token,"project_uuid":uuid,"project":project,"version":version,"upload_started_ms":upload_started_ms}), encoding="utf-8")
+    print(f"SBOM принят сервером; квитанция сохранена: {receipt_path}")
+    return 0
 
 
 if __name__ == "__main__":

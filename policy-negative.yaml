@@ -1,0 +1,4 @@
+max_critical: 1
+max_high: 3
+max_medium: 0
+max_risk: 60
