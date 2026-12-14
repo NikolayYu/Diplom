@@ -10,4 +10,3 @@ Set `DT_API_KEY` as a GitHub Actions secret and configure `DT_URL` in orchestrat
 
 Запуск: `python -m pip install -r requirements.txt`, затем `python main.py`. Открыть http://127.0.0.1:5000. Данные находятся в `instance/register.sqlite3`; каталог `instance` исключён из Git. Остановить сервер: Ctrl+C. При необходимости порт задаётся переменной `APP_PORT`.
 
-Приложение рассчитано на локальное использование одним пользователем. Учётные записи и разграничение доступа не реализованы; не публикуйте его в сеть. При смене статуса «Устранён» или «Риск принят» требуется текстовое обоснование. Для проверки: `python -m unittest -v test_app test_sca`.
