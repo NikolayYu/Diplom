@@ -17,12 +17,12 @@ jobs:
         shell: powershell
         run: |
           python --version
-          python -m pip install pyyaml requests
+          python -m pip install pyyaml requests flask==3.0.3
       - name: Unit tests
         shell: powershell
         env:
           PYTHONIOENCODING: utf-8
-        run: python -m unittest -v test_sca
+        run: python -m unittest -v test_sca test_app test_control
       - name: Build circuit (orchestrator)
         shell: powershell
         env:
@@ -53,5 +53,10 @@ jobs:
         with:
           name: build-outputs-${{ github.run_number }}
           path: |
-            artifacts/*.json
+            artifacts/review-*.json
+            artifacts/history-*.json
+            artifacts/audit-*.json
+            artifacts/sbom-*.json
+            artifacts/coverage-*.json
+            artifacts/analysis-*.json
             logs/*.log
