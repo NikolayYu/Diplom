@@ -3,6 +3,8 @@ log_file: logs/negative-{version}.log
 publish_tag: false
 circuits:
   release:
+    - name: Проверка состава и источников перед выпуском
+      cmd: .venv-sca\Scripts\python.exe control.py check {version}
     - name: Негативная проверка политики допустимости
       action: policy_check
       policy: policy-negative.yaml
