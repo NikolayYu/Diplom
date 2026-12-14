@@ -174,6 +174,9 @@ class Orchestrator:
             self.log("Отсутствует достоверное подтверждение завершения анализа; выпуск запрещён", level="ERROR")
             return False
         self.log(f"        Политика допустимости: {policy_path}")
+        return self.evaluate_metrics(metrics, policy)
+
+    def evaluate_metrics(self, metrics, policy):
         checks = [
             ("критических уязвимостей", ("critical",), "max_critical"),
             ("высоких уязвимостей", ("high",), "max_high"),
