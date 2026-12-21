@@ -29,24 +29,11 @@ jobs:
           DT_API_KEY: ${{ secrets.DT_API_KEY }}
           PYTHONIOENCODING: utf-8
         run: python orchestrator.py build -v "1.1.${{ github.run_number }}.${{ github.run_attempt }}"
-      - name: Negative policy scenario (expected block)
+      - name: Independent negative policy gate
         shell: powershell
         env:
           PYTHONIOENCODING: utf-8
-        run: |
-          $metrics = Get-Content -Raw -Encoding UTF8 "artifacts/analysis-1.1.${{ github.run_number }}.${{ github.run_attempt }}.json" | ConvertFrom-Json
-          if ($metrics.medium -eq 0) { Write-Output "SKIP: no medium findings for this real-data negative scenario"; exit 0 }
-          $output = python orchestrator.py release -c orchestrator-negative.yaml -v "1.1.${{ github.run_number }}.${{ github.run_attempt }}" 2>&1
-          $code = $LASTEXITCODE
-          $output | ForEach-Object { Write-Output "$_" }
-          if ($code -ne 1 -or ($output -join "`n") -notmatch '[1-9][0-9]* > 0') { Write-Error "Expected block for medium severity, exit 1"; exit 1 }
-          Write-Output "Expected policy block confirmed; negative scenario passed"
-          exit 0
-      - name: Release circuit (orchestrator)
-        shell: powershell
-        env:
-          PYTHONIOENCODING: utf-8
-        run: python orchestrator.py release -v "1.1.${{ github.run_number }}.${{ github.run_attempt }}"
+        run: python orchestrator.py release -c orchestrator-negative.yaml -v "1.1.${{ github.run_number }}.${{ github.run_attempt }}"
       - name: Upload artifacts
         if: always()
         uses: actions/upload-artifact@v4
