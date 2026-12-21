@@ -1,15 +1,15 @@
 {
-  "version": "1.1.55.2",
-  "uuid": "30210765-a86b-4fe2-a5b5-5d9f38d503f4",
+  "version": "1.1.57.1",
+  "uuid": "d55eb1e4-1da6-45b7-b47b-f0ea40867d58",
   "versions": {
     "bcrypt": "5.1.0",
     "blinker": "1.9.0",
-    "certifi": "2025.1.31",
+    "certifi": "2023.5.7",
     "cffi": "2.1.1",
     "charset-normalizer": "3.5.3",
     "click": "8.1.8",
     "colorama": "0.4.6",
-    "cryptography": "51.0.1",
+    "cryptography": "41.0.7",
     "dnspython": "2.7.0",
     "flask": "3.0.3",
     "idna": "3.21",
@@ -22,17 +22,17 @@
     "pycparser": "3.12",
     "pynacl": "1.6.2",
     "pyyaml": "6.0.2",
-    "requests": "2.33.0",
-    "urllib3": "2.8.0",
+    "requests": "2.30.0",
+    "urllib3": "2.1.0",
     "werkzeug": "3.0.6"
   },
   "metrics": {
     "components": 23,
-    "critical": 0,
-    "high": 0,
-    "medium": 0,
+    "critical": 1,
+    "high": 10,
+    "medium": 4,
     "low": 0,
     "unassigned": 0,
-    "inheritedRiskScore": 0.0
+    "inheritedRiskScore": 72.0
   }
 }
