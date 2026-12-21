@@ -6,16 +6,20 @@ variables:
   PROJECT_NAME: diplom-project
 circuits:
   build:
+    - name: Повторная сверка предыдущей версии
+      cmd: '"{python}" review.py {DT_URL} {version}'
     - name: Создание изолированного окружения
       cmd: '"{python}" -m venv --clear .venv-sca'
     - name: Установка зависимостей
-      cmd: .venv-sca\Scripts\python.exe -m pip install -r requirements.txt
+      cmd: .venv-sca\Scripts\python.exe -m pip install --only-binary=":all:" --force-reinstall --report .venv-sca/install.json pip==25.0.1 -r requirements.txt
     - name: Проверка разрешения зависимостей
       cmd: .venv-sca\Scripts\python.exe -m pip check
     - name: Инвентаризация установленного окружения (SBOM CycloneDX)
       cmd: syft scan dir:.venv-sca/Lib/site-packages --override-default-catalogers python-installed-package-cataloger --select-catalogers=-file -o cyclonedx-json={artifacts_dir}/sbom-{version}.json
     - name: Контроль покрытия SBOM установленными пакетами
       cmd: .venv-sca\Scripts\python.exe verify_sbom.py {artifacts_dir}/sbom-{version}.json {artifacts_dir}/coverage-{version}.json
+    - name: Источники пакетов, журнал изменений и маршруты
+      cmd: .venv-sca\Scripts\python.exe control.py build {version}
     - name: Сводка инвентаризации
       action: inventory
       sbom: "{artifacts_dir}/sbom-{version}.json"
@@ -23,7 +27,11 @@ circuits:
       cmd: '"{python}" upload_sbom.py {DT_URL} {PROJECT_NAME} {artifacts_dir}/sbom-{version}.json {version} {artifacts_dir}/upload-{version}.json'
     - name: Ожидание обработки и актуальных метрик
       cmd: '"{python}" dt_analysis.py {DT_URL} {PROJECT_NAME} {version} {artifacts_dir}/analysis-{version}.json {artifacts_dir}/upload-{version}.json'
+    - name: Регистрация метрик и изменений состава
+      cmd: .venv-sca\Scripts\python.exe control.py finalize {version}
   release:
+    - name: Проверка состава и источников перед выпуском
+      cmd: .venv-sca\Scripts\python.exe control.py check {version}
     - name: Контроль чистого рабочего дерева
       cmd: git diff --quiet && git diff --cached --quiet
     - name: Принятие решения о выпуске (политика допустимости)
