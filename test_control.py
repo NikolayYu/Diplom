@@ -55,14 +55,14 @@ class Controls(unittest.TestCase):
     def test_changed_evidence(self):
         from control import check
         from unittest.mock import patch
-        with patch("control.read",return_value=dict(version="t",files={"a":"old"})),patch("control.digest",return_value="new"):
+        with patch("control.validate_revision"),patch("control.read",return_value=dict(version="t",files={"a":"old"})),patch("control.digest",return_value="new"):
             with self.assertRaisesRegex(ValueError,"изменились"): check("t")
 
     def test_uncovered_route(self):
         from control import check
         from unittest.mock import patch
         audit=dict(version="t",files={"a":"ok"},surface=dict(routes=["GET /"],checked=[]))
-        with patch("control.read",return_value=audit),patch("control.digest",return_value="ok"):
+        with patch("control.validate_revision"),patch("control.read",return_value=audit),patch("control.digest",return_value="ok"):
             with self.assertRaisesRegex(ValueError,"покрытия"): check("t")
 
     def test_journal(self):
@@ -86,3 +86,20 @@ class Controls(unittest.TestCase):
         self.assertEqual(compare(m,m),{})
         self.assertEqual(compare(m,dict(m,medium=1)),{"medium":[0,1]})
         with self.assertRaises(ValueError): compare(m,{})
+
+class RevisionTests(unittest.TestCase):
+    def test_revision_mismatch_blocks(self):
+        from control import validate_revision
+        from unittest.mock import patch
+        with patch("control.current_revision",return_value="a"*40), patch.dict("os.environ",{},clear=True):
+            validate_revision({"commit":"a"*40})
+            with self.assertRaisesRegex(ValueError,"изменилась"):
+                validate_revision({"commit":"b"*40})
+            with self.assertRaisesRegex(ValueError,"изменилась"):
+                validate_revision({})
+    def test_github_revision_mismatch_blocks(self):
+        from control import validate_revision
+        from unittest.mock import patch
+        with patch("control.current_revision",return_value="a"*40), patch.dict("os.environ",{"GITHUB_SHA":"b"*40}):
+            with self.assertRaisesRegex(ValueError,"GITHUB_SHA"):
+                validate_revision({"commit":"a"*40})

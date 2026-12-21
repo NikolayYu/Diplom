@@ -1,5 +1,5 @@
 """Контроль источников, границ приложения и изменений состава."""
-import hashlib, json, re, sys, tempfile
+import hashlib, json, re, sys, tempfile, subprocess, os
 from pathlib import Path
 from datetime import datetime, timezone
 from urllib.parse import urlsplit
@@ -84,6 +84,19 @@ def surface():
 def changes(old,new):
     return [dict(package=k,before=old.get(k),after=new.get(k)) for k in sorted(old.keys()|new.keys()) if old.get(k)!=new.get(k)]
 
+def current_revision():
+    result = subprocess.run(["git", "rev-parse", "--verify", "HEAD^{commit}"], capture_output=True, text=True, check=True)
+    revision = result.stdout.strip().lower()
+    require(bool(re.fullmatch(r"[0-9a-f]{40,64}", revision)), "Некорректная ревизия Git")
+    return revision
+
+def validate_revision(audit):
+    recorded = audit.get("commit")
+    current = current_revision()
+    require(isinstance(recorded, str) and recorded.lower() == current, "Ревизия Git изменилась после анализа")
+    ci_revision = os.getenv("GITHUB_SHA")
+    require(not ci_revision or ci_revision.lower() == current, "Ревизия Git не соответствует GITHUB_SHA")
+
 def build(v):
     root=Path("artifacts")
     bompath=root/f"sbom-{v}.json"
@@ -98,14 +111,16 @@ def build(v):
     require(reason or not diff,"Не задана причина изменения")
     save(bompath,bom)
     paths=[bompath,root/f"coverage-{v}.json",Path("requirements.txt"),Path("main.py"),Path("baseline.json"),Path("change-reason.txt"),Path("policy.yaml"),Path("policy-negative.yaml")]
-    import os
-    audit=dict(commit=os.getenv("GITHUB_SHA"),run=os.getenv("GITHUB_RUN_ID"),version=v,time=datetime.now(timezone.utc).isoformat(),sources=inventory,surface=scope,
+    revision = current_revision()
+    require(not os.getenv("GITHUB_SHA") or os.getenv("GITHUB_SHA").lower()==revision, "Ревизия Git не соответствует GITHUB_SHA")
+    audit=dict(commit=revision,run=os.getenv("GITHUB_RUN_ID"),version=v,time=datetime.now(timezone.utc).isoformat(),sources=inventory,surface=scope,
                previous=old["version"],changes=diff,reason=reason,files={str(p):digest(p) for p in paths})
     save(root/f"audit-{v}.json",audit)
     print(f"Источники: {len(inventory)}. Маршруты: {len(scope['checked'])}. Изменения: {len(diff)}")
 
 def check(v):
     a=read(f"artifacts/audit-{v}.json")
+    validate_revision(a)
     require(a["version"]==v and a["files"] and all(digest(k)==val for k,val in a["files"].items()),"Данные изменились")
     s=a["surface"]
     require(s["checked"]==s["routes"] and s["routes"],"Нет покрытия")
